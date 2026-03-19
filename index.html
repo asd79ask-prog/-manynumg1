@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>شبكة كيانات: أرقام + IMEI + مواقع</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<style>
+body{font-family:Tahoma,Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111827}
+h1,h2,h3{margin:0 0 10px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.box{border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fafafa}
+input,button,label,select{font:inherit}
+input,select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px}
+button{padding:9px 14px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer}
+button.secondary{background:#475569}
+button.green{background:#059669}
+button.orange{background:#ea580c}
+.small{font-size:12px;color:#64748b}
+.error,.success,.warn{display:none;padding:10px;border-radius:10px;margin:10px 0}
+.error{background:#fee2e2;color:#991b1b}
+.success{background:#dcfce7;color:#166534}
+.warn{background:#fef3c7;color:#92400e}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.stat{background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:12px}
+.label{color:#64748b;font-size:12px;margin-bottom:6px}
+.value{font-size:18px;font-weight:700;word-break:break-word}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #e5e7eb;padding:8px;text-align:center;font-size:13px;vertical-align:top}
+th{background:#f8fafc;position:sticky;top:0}
+.scroll{max-height:420px;overflow:auto;border:1px solid #e5e7eb;border-radius:12px}
+.badge{display:inline-block;border-radius:999px;padding:4px 8px;font-size:12px;font-weight:700}
+.badge.strong{background:#dcfce7;color:#166534}
+.badge.medium{background:#fef3c7;color:#92400e}
+.badge.weak{background:#fee2e2;color:#991b1b}
+.files-list{line-height:1.9}
+#entityGraph{border:1px solid #e5e7eb;border-radius:12px;background:#fff;overflow:auto;min-height:620px}
+.legend{display:flex;gap:10px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px}
+.kpi{display:inline-block;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:999px;padding:4px 10px;margin:2px;font-size:12px}
+</style>
+</head>
+<body>
+<h1>شبكة كيانات: أرقام + IMEI + مواقع</h1>
+<div class="small">هذه النسخة ترسم الـ IMEI كعقد مستقلة داخل مربعات، وليست مجرد نص على الرابط. بالتالي يمكن ربط IMEI واحدة مع رقمين أو أكثر مثل رسمتك تمامًا.</div>
+
+<div id="error" class="error"></div>
+<div id="success" class="success"></div>
+<div id="warn" class="warn"></div>
+
+<div class="card">
+  <h2>1) رفع الملفات</h2>
+  <div class="grid2">
+    <div class="box">
+      <h3>زين - قوائم المكالمات (CDR)</h3>
+      <input type="file" id="zainCdrFiles" accept=".xlsx,.xls" multiple>
+    </div>
+    <div class="box">
+      <h3>زين - قوائم IMEI</h3>
+      <input type="file" id="zainImeiFiles" accept=".xlsx,.xls" multiple>
+    </div>
+    <div class="box">
+      <h3>آسيا سيل - CDR</h3>
+      <input type="file" id="asiaCdrFiles" accept=".xlsx,.xls" multiple>
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button id="analyzeBtn">تحليل الملفات</button>
+    <button id="resetBtn" class="secondary">تصفير</button>
+    <button id="exportExcelBtn" class="green">تصدير Excel</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>2) إعدادات الربط</h2>
+  <div class="row">
+    <label><input type="checkbox" id="useImei" checked> إظهار عقد IMEI</label>
+    <label><input type="checkbox" id="useLocations"> إظهار عقد المواقع</label>
+    <label><input type="checkbox" id="useContacts"> احتساب جهات الاتصال في جدول الارتباط</label>
+    <label><input type="checkbox" id="useTime"> احتساب الوقت في جدول الارتباط</label>
+    <label><input type="checkbox" id="showNumberLinks" checked> إظهار روابط مباشرة بين الأرقام</label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label>فلتر رقم <input id="numberFilter" placeholder="مثال: 7724727812"></label>
+    <label>حد أقصى لعقد IMEI <input id="imeiLimit" type="number" value="20" min="1" max="200" style="width:80px"></label>
+    <label>حد أقصى لعقد المواقع <input id="locationLimit" type="number" value="20" min="1" max="200" style="width:80px"></label>
+    <button id="applyFilterBtn" class="orange">تحديث الرسم</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>3) الملفات المحللة والأرقام المستنتجة</h2>
+  <div id="fileMatches" class="files-list small">لا توجد ملفات محللة بعد.</div>
+</div>
+
+<div class="card">
+  <h2>4) تشخيص الاستخراج</h2>
+  <div id="debugProfiles" class="files-list small">لا توجد بيانات بعد.</div>
+</div>
+
+<div class="card">
+  <h2>5) ملخص</h2>
+  <div id="stats" class="stats"></div>
+</div>
+
+<div class="card">
+  <h2>6) جدول الأرقام المحللة</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>الرقم</th>
+          <th>الشركة</th>
+          <th>عدد الملفات</th>
+          <th>عدد السجلات</th>
+          <th>عدد IMEI</th>
+          <th>كل IMEI</th>
+          <th>عدد المواقع</th>
+          <th>عينات مواقع</th>
+          <th>عدد الجهات</th>
+        </tr>
+      </thead>
+      <tbody id="numbersTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>7) جدول الارتباطات</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>الرقم A</th>
+          <th>الرقم B</th>
+          <th>درجة الارتباط</th>
+          <th>التقييم</th>
+          <th>IMEI مشتركة</th>
+          <th>القيم المشتركة للـ IMEI</th>
+          <th>مواقع مشتركة</th>
+          <th>القيم المشتركة للمواقع</th>
+          <th>جهات مشتركة</th>
+        </tr>
+      </thead>
+      <tbody id="linksTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>8) شبكة الكيانات</h2>
+  <div class="legend" style="margin-bottom:10px">
+    <span><i style="background:#dcfce7;border:1px solid #047857"></i> رقم</span>
+    <span><i style="background:#fef3c7;border:1px solid #b45309"></i> IMEI</span>
+    <span><i style="background:#dbeafe;border:1px solid #1d4ed8"></i> موقع</span>
+    <span><i style="background:#ffffff;border:2px dashed #6b7280"></i> رابط مباشر بين رقمين</span>
+  </div>
+  <div id="entityGraph"></div>
+</div>
+
+<script>
+let profiles = new Map();
+let fileMatches = [];
+let pairResults = [];
+
+function showError(msg){ const el=document.getElementById('error'); el.style.display='block'; el.textContent=msg; document.getElementById('success').style.display='none'; document.getElementById('warn').style.display='none'; }
+function showSuccess(msg){ const el=document.getElementById('success'); el.style.display='block'; el.textContent=msg; document.getElementById('error').style.display='none'; }
+function showWarn(msg){ const el=document.getElementById('warn'); el.style.display='block'; el.textContent=msg; }
+function clearMessages(){ document.getElementById('error').style.display='none'; document.getElementById('success').style.display='none'; document.getElementById('warn').style.display='none'; }
+
+function onlyDigits(v){ return String(v ?? '').replace(/\D/g,''); }
+function displayPhone(v){ let s=onlyDigits(v); if(s.startsWith('964') && s.length>10) s=s.slice(3); return s; }
+function isRealPhone(v){ return /^7\d{9}$/.test(displayPhone(v)); }
+function normalizeHeader(v){ return String(v??'').trim().replace(/\s+/g,'_').toUpperCase(); }
+function parseMaybeDate(v){
+  if(v instanceof Date) return v;
+  if(typeof v === 'number'){
+    const d = XLSX.SSF.parse_date_code(v);
+    if(d) return new Date(d.y, d.m-1, d.d, d.H, d.M, d.S);
+  }
+  const s = String(v??'').trim();
+  if(!s) return null;
+  const d = new Date(s);
+  if(!isNaN(d)) return d;
+  const m=s.match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if(m) return new Date(+m[3], +m[2]-1, +m[1], +m[4], +m[5], +(m[6]||0));
+  return null;
+}
+function findHeaderRow(rows, expected){
+  const normExpected = expected.map(normalizeHeader);
+  for(let i=0;i<Math.min(rows.length,60);i++){
+    const row = rows[i].map(normalizeHeader);
+    const hits = normExpected.filter(h=>row.includes(h)).length;
+    if(hits >= Math.max(2, Math.ceil(normExpected.length*0.5))) return i;
+  }
+  return -1;
+}
+async function parseSheetWithHeaders(file, expected){
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, {type:'array', cellDates:true});
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
+  const idx = findHeaderRow(rows, expected);
+  if(idx === -1) throw new Error(`تعذر العثور على صف العناوين في الملف: ${file.name}`);
+  const metaRows = rows.slice(0, idx);
+  const headers = rows[idx].map(normalizeHeader);
+  const data = rows.slice(idx+1).filter(r=>r.some(v=>String(v??'').trim()!=='' )).map(r=>{
+    const o = {};
+    headers.forEach((h,i)=>o[h]=r[i]??'');
+    return o;
+  });
+  return {metaRows, data};
+}
+function detectFromFilename(name){
+  const m = String(name).match(/(7\d{9})/);
+  return m ? m[1] : '';
+}
+function detectZainSubject(metaRows, rows, mode, fileName=''){
+  for(const row of metaRows){
+    for(const cell of row){
+      const txt = String(cell??'');
+      let m = txt.match(/(?:Subscriber\s*No|Subno)\s*:?\s*(\d{10,15})/i);
+      if(m) return displayPhone(m[1]);
+      m = txt.match(/\b(7\d{9})\b/);
+      if(m) return displayPhone(m[1]);
+    }
+  }
+  const fromName = detectFromFilename(fileName);
+  if(fromName) return fromName;
+  const counter = new Map();
+  if(mode === 'cdr'){
+    rows.forEach(r=>{
+      const split = String(r.SPLIT||'').trim();
+      const a = displayPhone(r.CALLING_NUMBER);
+      const b = displayPhone(r.CALLED_NUMBER);
+      if((split==='1'||split==='4') && isRealPhone(a)) counter.set(a, (counter.get(a)||0)+1);
+      if((split==='2'||split==='3') && isRealPhone(b)) counter.set(b, (counter.get(b)||0)+1);
+    });
+  } else {
+    rows.forEach(r=>{
+      const a = displayPhone(r.CALLING_NUMBER);
+      const b = displayPhone(r.CALLED_NUMBER);
+      const cI = onlyDigits(r.CALLING_IMEI || r['CALLING IMEI']);
+      const dI = onlyDigits(r.CALLED_IMEI || r['CALLED IMEI']);
+      if(isRealPhone(a) && cI) counter.set(a, (counter.get(a)||0)+1);
+      if(isRealPhone(b) && dI) counter.set(b, (counter.get(b)||0)+1);
+    });
+  }
+  let best='', max=0;
+  for(const [n,c] of counter){ if(c>max){ best=n; max=c; } }
+  return best;
+}
+function detectAsiaSubject(rows, fileName=''){
+  const fromName = detectFromFilename(fileName);
+  if(fromName) return fromName;
+  const counter = new Map();
+  rows.forEach(r=>{
+    const a = displayPhone(r.CALLER_NUMBER);
+    const b = displayPhone(r.CALLED_NUMBER);
+    const im = onlyDigits(r.CHARGED_MOBILE_USER_IMEI);
+    if(isRealPhone(a)) counter.set(a, (counter.get(a)||0) + (im ? 2 : 1));
+    if(isRealPhone(b)) counter.set(b, (counter.get(b)||0)+1);
+  });
+  let best='', max=0;
+  for(const [n,c] of counter){ if(c>max){ best=n; max=c; } }
+  return best;
+}
+function ensureProfile(num, company='-'){
+  if(!profiles.has(num)){
+    profiles.set(num, {
+      number:num, company,
+      sourceFiles:[],
+      records:0,
+      imeis:new Set(),
+      imeiCounts:new Map(),
+      locations:new Set(),
+      contacts:new Set(),
+      timeBuckets:new Set(),
+      first:null, last:null
+    });
+  }
+  return profiles.get(num);
+}
+function addDateSpan(entry, dt){
+  if(!dt) return;
+  if(!entry.first || dt < entry.first) entry.first = dt;
+  if(!entry.last || dt > entry.last) entry.last = dt;
+}
+function addTimeBucket(entry, dt){
+  if(!dt) return;
+  entry.timeBuckets.add(`${dt.getHours()}|${dt.getDay()}`);
+}
+function addImei(entry, imei){
+  const im = onlyDigits(imei);
+  if(!im || im === '0') return;
+  entry.imeis.add(im);
+  entry.imeiCounts.set(im, (entry.imeiCounts.get(im)||0)+1);
+}
+function dominantImei(entry){
+  let best='', max=0;
+  for(const [im,c] of entry.imeiCounts){ if(c>max){ best=im; max=c; } }
+  return best;
+}
+function sampleValues(setObj, limit=5){ return [...(setObj||[])].slice(0, limit).join(' | '); }
+function shortJoin(arr, limit=6){ return (arr || []).slice(0, limit).join(' | ') || '-'; }
+
+async function analyzeFiles(){
+  clearMessages();
+  try{
+    profiles = new Map();
+    fileMatches = [];
+    pairResults = [];
+    const zainCdrFiles = [...document.getElementById('zainCdrFiles').files];
+    const zainImeiFiles = [...document.getElementById('zainImeiFiles').files];
+    const asiaFiles = [...document.getElementById('asiaCdrFiles').files];
+    const total = zainCdrFiles.length + zainImeiFiles.length + asiaFiles.length;
+    if(!total) throw new Error('اختر ملفًا واحدًا على الأقل.');
+
+    for(const file of zainCdrFiles){
+      const parsed = await parseSheetWithHeaders(file, ['DATE','CALL_TYPE','DURATION','CALLING_NUMBER','CALLED_NUMBER','CALL_LOCATION','SITE_ID','SPLIT']);
+      const subject = detectZainSubject(parsed.metaRows, parsed.data, 'cdr', file.name);
+      const p = ensureProfile(subject, 'زين');
+      p.sourceFiles.push(file.name);
+      fileMatches.push({file:file.name, type:'zain_cdr', subject, company:'زين'});
+      parsed.data.forEach(r=>{
+        const dt = parseMaybeDate(r.DATE);
+        const a = displayPhone(r.CALLING_NUMBER);
+        const b = displayPhone(r.CALLED_NUMBER);
+        const split = String(r.SPLIT||'').trim();
+        const site = String(r.CALL_LOCATION||'').trim();
+        const siteId = String(r.SITE_ID||'').trim();
+        p.records++;
+        if(site || siteId) p.locations.add((site||'-')+'|'+(siteId||'-'));
+        addDateSpan(p, dt); addTimeBucket(p, dt);
+        let other = '';
+        if(a === subject) other = b;
+        else if(b === subject) other = a;
+        else if(split==='1'||split==='4') other = b;
+        else if(split==='2'||split==='3') other = a;
+        if(isRealPhone(other) && other !== subject) p.contacts.add(other);
+      });
+    }
+
+    for(const file of zainImeiFiles){
+      const parsed = await parseSheetWithHeaders(file, ['DATE','CALLING_NUMBER','CALLED_NUMBER','CALLING_IMEI','CALLED_IMEI','CALLING IMEI','CALLED IMEI']);
+      const subject = detectZainSubject(parsed.metaRows, parsed.data, 'imei', file.name);
+      const p = ensureProfile(subject, 'زين');
+      p.sourceFiles.push(file.name);
+      fileMatches.push({file:file.name, type:'zain_imei', subject, company:'زين'});
+      parsed.data.forEach(r=>{
+        const dt = parseMaybeDate(r.DATE);
+        const a = displayPhone(r.CALLING_NUMBER);
+        const b = displayPhone(r.CALLED_NUMBER);
+        const cI = r.CALLING_IMEI || r['CALLING IMEI'];
+        const dI = r.CALLED_IMEI || r['CALLED IMEI'];
+        if(a === subject) addImei(p, cI);
+        if(b === subject) addImei(p, dI);
+        addDateSpan(p, dt); addTimeBucket(p, dt);
+      });
+    }
+
+    for(const file of asiaFiles){
+      const parsed = await parseSheetWithHeaders(file, ['E_REPORT','CALLER_NUMBER','CALLED_NUMBER','CALL_INITIAL_TIME','SITE_NAME','SITE_ID','CHARGED_MOBILE_USER_IMEI']);
+      const subject = detectAsiaSubject(parsed.data, file.name);
+      const p = ensureProfile(subject, 'آسيا سيل');
+      p.sourceFiles.push(file.name);
+      fileMatches.push({file:file.name, type:'asia_cdr', subject, company:'آسيا سيل'});
+      parsed.data.forEach(r=>{
+        const dt = parseMaybeDate(r.CALL_INITIAL_TIME);
+        const a = displayPhone(r.CALLER_NUMBER);
+        const b = displayPhone(r.CALLED_NUMBER);
+        const site = String(r.SITE_NAME||'').trim();
+        const siteId = String(r.SITE_ID||'').trim();
+        const imei = onlyDigits(r.CHARGED_MOBILE_USER_IMEI);
+        p.records++;
+        if(site || siteId) p.locations.add((site||'-')+'|'+(siteId||'-'));
+        addDateSpan(p, dt); addTimeBucket(p, dt);
+        let other = '';
+        if(a === subject) other = b;
+        else if(b === subject) other = a;
+        if(isRealPhone(other) && other !== subject) p.contacts.add(other);
+        if(a === subject || b === subject) addImei(p, imei);
+      });
+    }
+
+    renderFileMatches();
+    renderDebugProfiles();
+    renderNumbersTable();
+    recalcLinks();
+    showSuccess(`تم تحليل ${total} ملف/ملفات وبناء ${profiles.size} رقم/ملف شخصي.`);
+  }catch(err){
+    showError(err.message || String(err));
+  }
+}
+
+function intersectionValues(setA, setB){
+  const out = [];
+  if(!setA || !setB) return out;
+  const small = setA.size < setB.size ? setA : setB;
+  const big = setA.size < setB.size ? setB : setA;
+  small.forEach(v=>{ if(big.has(v)) out.push(v); });
+  return out;
+}
+function buildPairResults(){
+  const useLocations = document.getElementById('useLocations').checked;
+  const useContacts = document.getElementById('useContacts').checked;
+  const useTime = document.getElementById('useTime').checked;
+  const arr = [...profiles.values()];
+  const pairs = [];
+  for(let i=0;i<arr.length;i++){
+    for(let j=i+1;j<arr.length;j++){
+      const A = arr[i], B = arr[j];
+      const imeiVals = intersectionValues(A.imeis, B.imeis);
+      const locationVals = useLocations ? intersectionValues(A.locations, B.locations) : [];
+      const contactVals = useContacts ? intersectionValues(A.contacts, B.contacts) : [];
+      const timeVals = useTime ? intersectionValues(A.timeBuckets, B.timeBuckets) : [];
+      let score = 0;
+      if(imeiVals.length) score += 40 + Math.min(20, (imeiVals.length-1)*10);
+      if(locationVals.length) score += Math.min(20, locationVals.length*3);
+      if(contactVals.length) score += Math.min(20, contactVals.length*2);
+      if(timeVals.length) score += Math.min(20, timeVals.length*2);
+      if(score < 20) continue;
+      let label = 'ضعيف';
+      if(score >= 80) label = 'قوي جدًا';
+      else if(score >= 50) label = 'قوي';
+      else if(score >= 30) label = 'متوسط';
+      pairs.push({
+        a:A.number, b:B.number, score, label,
+        sharedImei: imeiVals.length,
+        sharedLocations: useLocations ? locationVals.length : null,
+        sharedContacts: useContacts ? contactVals.length : null,
+        imeiValues: imeiVals, locationValues: locationVals, contactValues: contactVals
+      });
+    }
+  }
+  pairs.sort((x,y)=>y.score-x.score || x.a.localeCompare(y.a));
+  return pairs;
+}
+
+function renderFileMatches(){
+  const box = document.getElementById('fileMatches');
+  box.innerHTML = fileMatches.map(f=>`• <b>${f.file}</b> → ${f.company} / ${f.type} / الرقم المستهدف: <b>${f.subject}</b>`).join('<br>') || 'لا توجد ملفات محللة بعد.';
+}
+function renderDebugProfiles(){
+  const box = document.getElementById('debugProfiles');
+  const arr = [...profiles.values()].sort((a,b)=>a.number.localeCompare(b.number));
+  box.innerHTML = arr.map(p=>`
+    <div style="margin-bottom:12px">
+      <b>${p.number}</b> — ${p.company}<br>
+      الملفات: ${p.sourceFiles.join(' | ')}<br>
+      IMEI: ${[...p.imeis].join(' ، ') || 'لا توجد'}<br>
+      المواقع: ${[...p.locations].slice(0,8).join(' ، ') || 'لا توجد'}<br>
+      الجهات: ${[...p.contacts].slice(0,10).join(' ، ') || 'لا توجد'}
+    </div>`).join('<hr>') || 'لا توجد بيانات بعد.';
+}
+function renderStats(){
+  const arr = [...profiles.values()];
+  const totalImei = new Set();
+  arr.forEach(p=>p.imeis.forEach(i=>totalImei.add(i)));
+  document.getElementById('stats').innerHTML = [
+    ['عدد الملفات المرفوعة', fileMatches.length],
+    ['عدد الأرقام المستهدفة', arr.length],
+    ['عدد IMEI الفريدة', totalImei.size],
+    ['عدد روابط الرقم-الرقم', pairResults.length]
+  ].map(([a,b])=>`<div class="stat"><div class="label">${a}</div><div class="value">${b}</div></div>`).join('');
+}
+function renderNumbersTable(){
+  const tb = document.getElementById('numbersTbody');
+  const arr = [...profiles.values()].sort((a,b)=>b.records-a.records || a.number.localeCompare(b.number));
+  tb.innerHTML = arr.map(p=>`
+    <tr>
+      <td>${p.number}</td>
+      <td>${p.company}</td>
+      <td>${p.sourceFiles.length}</td>
+      <td>${p.records}</td>
+      <td>${p.imeis.size}</td>
+      <td>${sampleValues(p.imeis) || '-'}</td>
+      <td>${p.locations.size}</td>
+      <td>${sampleValues(p.locations) || '-'}</td>
+      <td>${p.contacts.size}</td>
+    </tr>`).join('');
+}
+function scoreBadge(score){
+  if(score >= 80) return '<span class="badge strong">قوي جدًا</span>';
+  if(score >= 50) return '<span class="badge strong">قوي</span>';
+  if(score >= 30) return '<span class="badge medium">متوسط</span>';
+  return '<span class="badge weak">ضعيف</span>';
+}
+function renderLinksTable(){
+  const tb = document.getElementById('linksTbody');
+  tb.innerHTML = pairResults.map(r=>`
+    <tr>
+      <td>${r.a}</td>
+      <td>${r.b}</td>
+      <td>${r.score}/100</td>
+      <td>${scoreBadge(r.score)}</td>
+      <td>${r.sharedImei}</td>
+      <td>${shortJoin(r.imeiValues)}</td>
+      <td>${r.sharedLocations ?? '-'}</td>
+      <td>${shortJoin(r.locationValues)}</td>
+      <td>${r.sharedContacts ?? '-'}</td>
+    </tr>`).join('');
+  renderStats();
+}
+
+function renderEntityGraph(){
+  const container = document.getElementById('entityGraph');
+  const numberFilter = displayPhone(document.getElementById('numberFilter').value || '');
+  const showImei = document.getElementById('useImei').checked;
+  const showLocations = document.getElementById('useLocations').checked;
+  const showNumberLinks = document.getElementById('showNumberLinks').checked;
+  const imeiLimit = Number(document.getElementById('imeiLimit').value || 20);
+  const locationLimit = Number(document.getElementById('locationLimit').value || 20);
+
+  const visiblePairs = pairResults.filter(pr => !numberFilter || pr.a === numberFilter || pr.b === numberFilter);
+  const visibleNumsSet = new Set();
+  visiblePairs.forEach(pr => { visibleNumsSet.add(pr.a); visibleNumsSet.add(pr.b); });
+
+  const profs = [...profiles.values()].filter(p=>{
+    if(!numberFilter) return true;
+    return p.number===numberFilter || visibleNumsSet.has(p.number);
+  });
+
+  if(!profs.length){
+    container.innerHTML = '<div class="small" style="padding:14px">لا توجد بيانات للرسم.</div>';
+    return;
+  }
+
+  // palette for IMEI/location entities
+  const palette = ['#ef4444','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ec4899','#14b8a6','#f97316','#84cc16','#06b6d4','#a855f7','#e11d48'];
+
+  const numberNodes = profs.map(p=>({id:'num:'+p.number, label:p.number, type:'number'}));
+  const imeiUsage = new Map();
+  const locationUsage = new Map();
+
+  profs.forEach(p=>{
+    [...p.imeis].forEach(im=>{
+      if(!imeiUsage.has(im)) imeiUsage.set(im, []);
+      imeiUsage.get(im).push(p.number);
+    });
+    [...p.locations].forEach(loc=>{
+      if(!locationUsage.has(loc)) locationUsage.set(loc, []);
+      locationUsage.get(loc).push(p.number);
+    });
+  });
+
+  let imeiEntities = [...imeiUsage.entries()].filter(([im, nums])=>nums.length >= 1);
+  imeiEntities.sort((a,b)=>b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  imeiEntities = imeiEntities.slice(0, imeiLimit);
+
+  let locationEntities = [...locationUsage.entries()].filter(([loc, nums])=>nums.length >= 2);
+  locationEntities.sort((a,b)=>b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  locationEntities = locationEntities.slice(0, locationLimit);
+
+  const width = Math.max(container.clientWidth || 980, 980);
+  const colW = width / 3;
+  const leftX = colW/2;
+  const midX = colW + colW/2;
+  const rightX = colW*2 + colW/2;
+  const height = Math.max(760, Math.max(numberNodes.length, imeiEntities.length, locationEntities.length) * 110 + 160);
+
+  function yPos(idx, total){ return 90 + idx * ((height - 180) / Math.max(total-1,1)); }
+
+  let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="max-width:100%;height:auto;display:block">`;
+
+  const numPos = {};
+  numberNodes.forEach((n, idx)=>{ numPos[n.id] = {x:leftX, y:yPos(idx, numberNodes.length)}; });
+
+  const imeiPos = {};
+  imeiEntities.forEach(([im, nums], idx)=>{ imeiPos[im] = {x:midX, y:yPos(idx, imeiEntities.length)}; });
+
+  const locPos = {};
+  locationEntities.forEach(([loc, nums], idx)=>{ locPos[loc] = {x:rightX, y:yPos(idx, locationEntities.length)}; });
+
+  const imeiColor = {};
+  imeiEntities.forEach(([im], idx)=> imeiColor[im] = palette[idx % palette.length]);
+  const locColor = {};
+  locationEntities.forEach(([loc], idx)=> locColor[loc] = palette[(idx+4) % palette.length]);
+
+  // direct number-number links based on pair results
+  if(showNumberLinks){
+    visiblePairs.forEach(pr=>{
+      const a = numPos['num:'+pr.a], b = numPos['num:'+pr.b];
+      if(!a || !b) return;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      svg += `<line x1="${a.x+70}" y1="${a.y-8}" x2="${b.x+70}" y2="${b.y-8}" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/>`;
+      svg += `<rect x="${mx-34}" y="${my-23}" width="68" height="20" rx="8" fill="#ffffff" stroke="#d1d5db" />`;
+      svg += `<text x="${mx}" y="${my-9}" text-anchor="middle" font-size="11" fill="#374151">${pr.score}/100</text>`;
+    });
+  }
+
+  // edges num->imei colored per imei
+  if(showImei){
+    imeiEntities.forEach(([im, nums])=>{
+      nums.forEach(num=>{
+        const a = numPos['num:'+num], b = imeiPos[im];
+        if(!a || !b) return;
+        svg += `<line x1="${a.x+70}" y1="${a.y}" x2="${b.x-90}" y2="${b.y}" stroke="${imeiColor[im]}" stroke-width="3"/>`;
+      });
+    });
+  }
+
+  // edges num->location colored per location
+  if(showLocations){
+    locationEntities.forEach(([loc, nums])=>{
+      nums.forEach(num=>{
+        const a = numPos['num:'+num], b = locPos[loc];
+        if(!a || !b) return;
+        svg += `<line x1="${a.x+70}" y1="${a.y+10}" x2="${b.x-110}" y2="${b.y}" stroke="${locColor[loc]}" stroke-width="1.8" stroke-dasharray="4 3"/>`;
+      });
+    });
+  }
+
+  // number nodes
+  numberNodes.forEach(n=>{
+    const p = numPos[n.id];
+    svg += `<rect x="${p.x-70}" y="${p.y-22}" width="140" height="44" rx="10" fill="#dcfce7" stroke="#047857" stroke-width="2"/>`;
+    svg += `<text x="${p.x}" y="${p.y+5}" text-anchor="middle" font-size="14" fill="#111827">${n.label}</text>`;
+  });
+
+  // imei nodes with unique colors
+  if(showImei){
+    imeiEntities.forEach(([im, nums])=>{
+      const p = imeiPos[im];
+      const color = imeiColor[im];
+      svg += `<rect x="${p.x-90}" y="${p.y-22}" width="180" height="44" rx="10" fill="${color}22" stroke="${color}" stroke-width="2.5"/>`;
+      svg += `<text x="${p.x}" y="${p.y+5}" text-anchor="middle" font-size="12" fill="#111827">${im}</text>`;
+    });
+  }
+
+  // location nodes with unique colors
+  if(showLocations){
+    locationEntities.forEach(([loc, nums])=>{
+      const p = locPos[loc];
+      const txt = String(loc).length > 26 ? String(loc).slice(0,26)+'…' : String(loc);
+      const color = locColor[loc];
+      svg += `<rect x="${p.x-110}" y="${p.y-22}" width="220" height="44" rx="10" fill="${color}22" stroke="${color}" stroke-width="2"/>`;
+      svg += `<text x="${p.x}" y="${p.y+5}" text-anchor="middle" font-size="11" fill="#111827">${txt}</text>`;
+    });
+  }
+
+  svg += `</svg>`;
+  container.innerHTML = svg + `<div class="small" style="padding:8px 2px">
+  اليسار: الأرقام. الوسط: IMEI. اليمين: المواقع. لكل IMEI لون مستقل، والخطوط الواصلة إليها بنفس اللون. ويمكن أيضًا إظهار روابط مباشرة بين الأرقام مع درجتها.
+  </div>`;
+}
+
+
+function recalcLinks(){
+  pairResults = buildPairResults();
+  renderLinksTable();
+  renderEntityGraph();
+}
+function resetAll(){
+  profiles = new Map();
+  fileMatches = [];
+  pairResults = [];
+  document.getElementById('zainCdrFiles').value = '';
+  document.getElementById('zainImeiFiles').value = '';
+  document.getElementById('asiaCdrFiles').value = '';
+  document.getElementById('numberFilter').value = '';
+  document.getElementById('fileMatches').textContent = 'لا توجد ملفات محللة بعد.';
+  document.getElementById('debugProfiles').textContent = 'لا توجد بيانات بعد.';
+  document.getElementById('numbersTbody').innerHTML = '';
+  document.getElementById('linksTbody').innerHTML = '';
+  document.getElementById('stats').innerHTML = '';
+  document.getElementById('entityGraph').innerHTML = '';
+  clearMessages();
+}
+function exportExcel(){
+  try{
+    const wb = XLSX.utils.book_new();
+    const nums = [...profiles.values()].map(p=>({
+      الرقم:p.number, الشركة:p.company, عدد_الملفات:p.sourceFiles.length, الملفات:p.sourceFiles.join(' | '),
+      السجلات:p.records, عدد_IMEI:p.imeis.size, كل_IMEI:[...p.imeis].join(' | '),
+      عدد_المواقع:p.locations.size, عينات_مواقع:[...p.locations].slice(0,8).join(' | '), عدد_الجهات:p.contacts.size
+    }));
+    const links = pairResults.map(r=>({
+      الرقم_A:r.a, الرقم_B:r.b, الدرجة:r.score, التقييم:r.label,
+      IMEI_مشتركة:r.sharedImei, القيم_المشتركة_لـ_IMEI:(r.imeiValues||[]).join(' | '),
+      مواقع_مشتركة:r.sharedLocations ?? '-', القيم_المشتركة_للمواقع:(r.locationValues||[]).join(' | ')
+    }));
+    const matches = fileMatches.map(f=>({الملف:f.file, الشركة:f.company, النوع:f.type, الرقم_المستهدف:f.subject}));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(matches.length?matches:[{}]), 'Files');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nums.length?nums:[{}]), 'Numbers');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(links.length?links:[{}]), 'Links');
+    XLSX.writeFile(wb, 'entity_graph_numbers_imei_locations.xlsx');
+    showSuccess('تم تصدير Excel بنجاح.');
+  }catch(err){ showError('فشل تصدير Excel: ' + (err.message || err)); }
+}
+
+document.getElementById('analyzeBtn').addEventListener('click', analyzeFiles);
+document.getElementById('applyFilterBtn').addEventListener('click', recalcLinks);
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+document.getElementById('exportExcelBtn').addEventListener('click', exportExcel);
+</script>
+</body>
+</html>
